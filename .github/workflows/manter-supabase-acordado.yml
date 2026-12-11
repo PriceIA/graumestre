@@ -1,0 +1,49 @@
+# Mantém o projeto Supabase (plano gratuito) acordado.
+#
+# A Supabase pausa o projeto depois de ~7 dias sem atividade. O Vercel Cron
+# (vercel.json -> /api/ping) já faz isso todo dia; este workflow é a segunda
+# rede, independente da Vercel: chama a função ping() direto no Supabase.
+# Se falhar, o GitHub manda e-mail para o dono do repositório — é o alarme.
+#
+# Gratuito: repositório privado tem 2.000 min/mês de Actions; isto gasta ~1 min/dia.
+# Só roda a partir da branch padrão (main).
+#
+# Segredos (Settings > Secrets and variables > Actions):
+#   SUPABASE_URL       = https://<ref>.supabase.co
+#   SUPABASE_ANON_KEY  = a chave pública (anon), a mesma do NEXT_PUBLIC_SUPABASE_ANON_KEY
+name: Manter Supabase acordado
+
+on:
+  schedule:
+    - cron: '30 12 * * *' # 09:30 de Brasília, todo dia (horário diferente do cron da Vercel)
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chamar ping() no Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Faltam os segredos SUPABASE_URL e/ou SUPABASE_ANON_KEY."
+            exit 1
+          fi
+          for tentativa in 1 2 3; do
+            status=$(curl -sS -o resposta.txt -w '%{http_code}' -X POST \
+              "$SUPABASE_URL/rest/v1/rpc/ping" \
+              -H "apikey: $SUPABASE_ANON_KEY" \
+              -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+              -H "Content-Type: application/json" \
+              -d '{}' || echo 000)
+            echo "Tentativa $tentativa: HTTP $status, resposta: $(cat resposta.txt 2>/dev/null)"
+            if [ "$status" = "200" ]; then exit 0; fi
+            sleep 30
+          done
+          echo "::error::O ping falhou. O projeto Supabase pode estar pausado: abra o painel e clique em Resume project."
+          exit 1

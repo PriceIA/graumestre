@@ -10,6 +10,11 @@ entrada corresponde a um commit na `main`.
 
 ## Não lançado
 
+- **Supabase pausou mesmo com o ping da G1 — ping reforçado e com segunda rede (migration 017).** Em 2026-12-11 o projeto amanheceu pausado por inatividade. O cron da G1 rodava a cada 5 dias e chamava um `ping()` que só fazia `select 1`; não dá para saber de fora se ele falhou na Vercel ou se a Supabase não contou aquilo como atividade, então as três frentes mudaram:
+  - `vercel.json`: cron passa de `0 9 */5 * *` para **todo dia** (`0 9 * * *`, 06:00 de Brasília; o plano Hobby permite 1 por dia).
+  - **Migration 017**: `ping()` vira `security definer` e lê uma linha real de `alunos` (`perform`), devolvendo sempre `1` — o `anon` continua sem `SELECT` em tabela nenhuma. A aplicar pelo Pedro.
+  - **`.github/workflows/manter-supabase-acordado.yml` (novo)**: segunda rede, independente da Vercel, todo dia às 09:30 de Brasília chama `rpc/ping` direto no Supabase com a chave pública. Se falhar 3 vezes, o job falha e o GitHub avisa por e-mail. Precisa dos segredos `SUPABASE_URL` e `SUPABASE_ANON_KEY` no repositório e só roda a partir da `main`.
+
 - **G6 do lote v2 — tela de Aulas: etiqueta "Aula do dia", "Próximas" e "Aulas dadas", foto com confirmação, duas versões de verdade (branch `desenvolvimento`; sem migration).** Commits `5c03ac1` (G6.1) a `698e2a0` (G6.5) e o de fechamento. Design e plano em `docs/superpowers/specs/2026-10-23-g6-aulas-design.md` e `docs/superpowers/plans/2026-10-23-g6-aulas.md`.
   - **G6.1 — separação sem mudar nada:** a aba de Aulas sai do `AppShell.tsx` (90 KB → 61 KB) para `components/aulas/`; o link do YouTube vai para `lib/youtube.ts`, com 8 testes. Conferida pelo Pedro no `localhost`.
   - **G6.2 — regras puras:** `separarAulas()` (`lib/aulas-dia.ts`; com o invariante "nenhuma aula some nem se repete") e `dataCurta()` ("sex, 23 out", em `lib/datas.ts`, testada nos três fusos).
